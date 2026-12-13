@@ -1,0 +1,85 @@
+site_name: 'Ksoup'
+site_description: 'A lightweight Kotlin Multiplatform library to parse HTML and XML, and to encode and decode HTML entities.'
+site_author: 'Mohamed Rejeb'
+site_url: 'https://mohamedrejeb.github.io/Ksoup/'
+remote_branch: gh-pages
+edit_uri: ""
+
+theme:
+  name: 'material'
+  language: 'en'
+  favicon: 'images/logo.svg'
+  logo: 'images/logo.svg'
+  palette:
+    - scheme: default
+      primary: white
+      accent: deep orange
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - scheme: slate
+      primary: black
+      accent: amber
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  font:
+    text: 'Roboto'
+    code: 'Roboto Mono'
+  features:
+    - content.code.copy
+
+repo_name: 'Ksoup'
+repo_url: 'https://github.com/MohamedRejeb/Ksoup'
+
+extra:
+  ksoup_version: '0.7.0'
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/MohamedRejeb
+    - icon: fontawesome/brands/twitter
+      link: https://twitter.com/MohamadRejeb
+    - icon: fontawesome/brands/linkedin
+      link: https://www.linkedin.com/in/mohamedrejeb/
+
+nav:
+  - 'Overview': index.md
+  - 'Installation': installation.md
+  - 'Parsing HTML': parsing.md
+  - 'Handling events': handler.md
+  - 'Parser options': options.md
+  - 'HTML entities': entities.md
+  - 'Recipes': recipes.md
+  - 'Changelog': changelog.md
+  - 'Code of Conduct': code_of_conduct.md
+
+extra_css:
+  - 'css/site.css'
+
+markdown_extensions:
+  - toc:
+      permalink: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - admonition
+  - footnotes
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.mark
+  - attr_list
+  - md_in_html
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+
+plugins:
+  - search
+  - macros
+  - minify:
+      minify_html: true
+
+copyright: '&copy; 2023 Mohamed Rejeb'

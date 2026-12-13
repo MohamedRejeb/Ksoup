@@ -151,8 +151,8 @@ internal class KsoupTokenizer(
         if ((c or 0x20) == currentSequence[this.sequenceIndex]) {
             this.sequenceIndex += 1
         } else if (this.sequenceIndex == 0) {
-            if (currentSequence === Sequences.TitleEnd) {
-                // We have to parse entities in <title> tags.
+            if (currentSequence === Sequences.TitleEnd || currentSequence === Sequences.TextareaEnd) {
+                // We have to parse entities in <title> and <textarea> tags.
                 if (this.decodeEntities && c == CharCodes.Amp) {
                     this.startEntity()
                 }

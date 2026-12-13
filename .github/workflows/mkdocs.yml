@@ -1,0 +1,29 @@
+name: mkdocs
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: 3.x
+
+      - run: pip install mkdocs-material mkdocs-minify-plugin mkdocs-macros-plugin ghp-import
+
+      - name: Build docs
+        run: mkdocs build --strict
+
+      - name: Deploy to GitHub Pages
+        run: ghp-import --no-jekyll --push --force --no-history site
