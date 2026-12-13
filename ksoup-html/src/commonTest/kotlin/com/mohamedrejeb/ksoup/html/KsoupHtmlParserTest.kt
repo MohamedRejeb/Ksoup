@@ -399,6 +399,18 @@ class KsoupHtmlParserTest {
     }
 
     @Test
+    fun testEntitiesInRawTextElements() {
+        assertEquals(
+            listOf(
+                "open:title{}", "text:a & b", "close:title{}",
+                "open:textarea{}", "text:<b> & c", "close:textarea{}",
+                "open:script{}", "text:a &amp; b", "close:script{}",
+            ),
+            events("<title>a &amp; b</title><textarea><b> &amp; c</textarea><script>a &amp; b</script>"),
+        )
+    }
+
+    @Test
     fun testEntitiesInAttributes() {
         assertEquals(
             listOf("open:p{title=€😀&foo;}", "close:p{title=€😀&foo;}"),
