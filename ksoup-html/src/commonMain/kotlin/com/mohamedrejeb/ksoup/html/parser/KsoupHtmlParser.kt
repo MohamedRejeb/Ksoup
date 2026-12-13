@@ -10,6 +10,7 @@ public class KsoupHtmlParser @ExperimentalKsoupApi constructor(
     public val callbacks: KsoupTokenizerCallbacks,
 ) {
 
+    @OptIn(ExperimentalKsoupApi::class)
     public constructor(
         handler: KsoupHtmlHandler = KsoupHtmlHandler.Default,
         options: KsoupHtmlOptions = KsoupHtmlOptions.Default,

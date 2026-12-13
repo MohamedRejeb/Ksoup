@@ -20,7 +20,7 @@ kotlin {
         val mainCompilation = compilations["main"]
         compilations.create("benchmark") { associateWith(mainCompilation) }
     }
-    js(IR) {
+    js() {
         nodejs()
         val mainCompilation = compilations["main"]
         compilations.create("defaultExecutor") { associateWith(mainCompilation) }
@@ -30,10 +30,8 @@ kotlin {
     wasmJs().nodejs()
 
     // Native targets
-    iosX64()
     iosArm64()
     iosSimulatorArm64()
-    macosX64()
     macosArm64()
     linuxX64()
     linuxArm64()
@@ -106,13 +104,11 @@ benchmark {
         // and registers its 'main' compilation, so 'jvm' registers 'jvmMain'
         register("jvm") {
             this as JvmBenchmarkTarget
-            jmhVersion = "1.21"
         }
         // This one matches source set name, e.g. 'jvmMain', 'jvmTest', etc
         // and register the corresponding compilation (here the 'benchmark' compilation declared in the 'jvm' target)
         register("jvmBenchmark") {
             this as JvmBenchmarkTarget
-            jmhVersion = "1.21"
         }
         register("jsDefaultExecutor")
         register("jsBuiltInExecutor") {
@@ -122,10 +118,8 @@ benchmark {
         register("wasmJs")
 
         // Native targets
-        register("iosX64")
         register("iosArm64")
         register("iosSimulatorArm64")
-        register("macosX64")
         register("macosArm64")
         register("linuxX64")
         register("linuxArm64")
