@@ -2,7 +2,10 @@
 
 Ksoup is a lightweight Kotlin Multiplatform library for parsing HTML, extracting HTML tags, attributes, and text, and encoding and decoding HTML entities.
 
-[![Kotlin](https://img.shields.io/badge/kotlin-2.1.0-blue.svg?logo=kotlin)](http://kotlinlang.org)
+Ksoup is a streaming (SAX-style) parser: it calls your handler for every tag, attribute and text as it reads the HTML, and it does not build a `Document`/`Element` tree.
+Its name comes from the "soup" family of HTML parsers: [Beautiful Soup](https://www.crummy.com/software/BeautifulSoup/) (Python) and [jsoup](https://jsoup.org/) (Java).
+
+[![Kotlin](https://img.shields.io/badge/kotlin-2.5.0-blue.svg?logo=kotlin)](http://kotlinlang.org)
 [![MohamedRejeb](https://raw.githubusercontent.com/MohamedRejeb/MohamedRejeb/main/badges/mohamedrejeb.svg)](https://github.com/MohamedRejeb)
 [![Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-green.svg)](https://opensource.org/licenses/Apache-2.0)
 [![BuildPassing](https://shields.io/badge/build-passing-brightgreen)](https://github.com/MohamedRejeb/ksoup/actions)
@@ -29,6 +32,7 @@ Add the dependency below to your **module**'s `build.gradle.kts` or `build.gradl
 
 | Kotlin version | Ksoup version |
 |----------------|---------------|
+| 2.5.x          | 0.7.x         |
 | 2.1.2x         | 0.6.x         |
 | 2.1.0          | 0.5.0         |
 | 2.0.x          | 0.4.1         |
@@ -38,7 +42,7 @@ Add the dependency below to your **module**'s `build.gradle.kts` or `build.gradl
 
 
 ```kotlin
-val version = "0.6.0"
+val version = "0.7.0"
 
 // For parsing HTML
 implementation("com.mohamedrejeb.ksoup:ksoup-html:$version")
@@ -136,13 +140,24 @@ ksoupHtmlParser.end()
 You can also use `onOpenTag` and `onCloseTag` to know when a tag is opened or closed, it can be used for scrapping data from a website or powering a rich text editor,
 Also you can use `onComment` to know when a comment is found in the HTML and `onAttribute` to know when attributes are found in a tag.
 
+`onCloseTag` can also receive the attributes of the opening tag, so you don't need to track them yourself:
+
+```kotlin
+val handler = KsoupHtmlHandler
+    .Builder()
+    .onCloseTag { name, attributes, isImplied ->
+        if (name == "div" && attributes["class"] == "article") println("Article ended")
+    }
+    .build()
+```
+
 
 #### KsoupHtmlOptions
 
 You can also pass `KsoupHtmlOptions` to the parser to change the behavior of the parser, you can for example disable the decoding of HTML entities which is enabled by default:
 
 ```kotlin
-val options = KsoupHtmlOption(
+val options = KsoupHtmlOptions(
     decodeEntities = false,
 )
 ```
