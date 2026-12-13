@@ -1,0 +1,4 @@
+/* The thumbnail on the home page */
+.md-content img[src*="thumbnail"] {
+  border-radius: 16px;
+}
