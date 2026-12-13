@@ -55,11 +55,7 @@ internal abstract class StringTranslator {
                 }
                 continue
             }
-            // contract with translators is that they have to understand code points,
-            // and they just took care of a surrogate pair
-            for (pt in 0 until consumed) {
-                pos++
-            }
+            pos += consumed
         }
     }
 

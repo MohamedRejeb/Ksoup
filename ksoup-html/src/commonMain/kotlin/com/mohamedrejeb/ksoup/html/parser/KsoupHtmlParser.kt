@@ -10,6 +10,7 @@ public class KsoupHtmlParser @ExperimentalKsoupApi constructor(
     public val callbacks: KsoupTokenizerCallbacks,
 ) {
 
+    @OptIn(ExperimentalKsoupApi::class)
     public constructor(
         handler: KsoupHtmlHandler = KsoupHtmlHandler.Default,
         options: KsoupHtmlOptions = KsoupHtmlOptions.Default,
@@ -33,7 +34,7 @@ public class KsoupHtmlParser @ExperimentalKsoupApi constructor(
     private var attribName = ""
     private var attribValue = ""
     private var attribs: MutableMap<String, String>? = null
-    private val stack = mutableListOf<String>()
+    private val stack = mutableListOf<Element>()
     private val foreignContext = mutableListOf<Boolean>()
 
     private val buffers = mutableListOf<String>()
@@ -61,7 +62,7 @@ public class KsoupHtmlParser @ExperimentalKsoupApi constructor(
         override fun onTextEntity(codepoint: Int, endIndex: Int) {
             this@KsoupHtmlParser.callbacks.onTextEntity(codepoint, endIndex)
             this@KsoupHtmlParser.endIndex = endIndex - 1
-            this@KsoupHtmlParser.handler.onText(Char(codepoint).toString())
+            this@KsoupHtmlParser.handler.onText(codePointToString(codepoint))
             this@KsoupHtmlParser.startIndex = endIndex
         }
 
@@ -91,15 +92,16 @@ public class KsoupHtmlParser @ExperimentalKsoupApi constructor(
             if (!this@KsoupHtmlParser.options.xmlMode && impliesClose != null) {
                 while (
                     this@KsoupHtmlParser.stack.isNotEmpty() &&
-                    impliesClose.contains(this@KsoupHtmlParser.stack.last())
+                    impliesClose.contains(this@KsoupHtmlParser.stack.last().name)
                 ) {
                     val element = this@KsoupHtmlParser.stack.removeLast()
 
-                    this@KsoupHtmlParser.handler.onCloseTag(element, true)
+                    this@KsoupHtmlParser.handler.onCloseTag(element.name, element.attributes, true)
                 }
             }
+            val attributes = mutableMapOf<String, String>()
             if (!this.isVoidElement(name)) {
-                this@KsoupHtmlParser.stack.add(name)
+                this@KsoupHtmlParser.stack.add(Element(name, attributes))
 
                 if (name in foreignContextElements) {
                     this@KsoupHtmlParser.foreignContext.add(true)
@@ -108,18 +110,19 @@ public class KsoupHtmlParser @ExperimentalKsoupApi constructor(
                 }
             }
             this@KsoupHtmlParser.handler.onOpenTagName(name)
-            this@KsoupHtmlParser.attribs = mutableMapOf()
+            this@KsoupHtmlParser.attribs = attributes
         }
 
         private fun endOpenTag(isImplied: Boolean) {
             this@KsoupHtmlParser.startIndex = this@KsoupHtmlParser.openTagStart
 
+            val attributes = this@KsoupHtmlParser.attribs ?: emptyMap()
             this@KsoupHtmlParser.attribs?.let {
                 this@KsoupHtmlParser.handler.onOpenTag(this@KsoupHtmlParser.tagName, it, isImplied)
                 this@KsoupHtmlParser.attribs = null
             }
             if (this.isVoidElement(this@KsoupHtmlParser.tagName)) {
-                this@KsoupHtmlParser.handler.onCloseTag(this@KsoupHtmlParser.tagName, true)
+                this@KsoupHtmlParser.handler.onCloseTag(this@KsoupHtmlParser.tagName, attributes, true)
             }
 
             this@KsoupHtmlParser.tagName = ""
@@ -145,20 +148,20 @@ public class KsoupHtmlParser @ExperimentalKsoupApi constructor(
             }
 
             if (
-                name in foreignContextElements &&
+                name in foreignContextElements ||
                 name in htmlIntegrationElements
             ) {
-                this@KsoupHtmlParser.foreignContext.removeLast()
+                this@KsoupHtmlParser.foreignContext.removeLastOrNull()
             }
 
             if (!this.isVoidElement(name)) {
-                val pos = this@KsoupHtmlParser.stack.lastIndexOf(name)
+                val pos = this@KsoupHtmlParser.stack.indexOfLast { it.name == name }
 
                 if (pos != -1) {
                     var count = this@KsoupHtmlParser.stack.size - pos
                     while (count-- > 0) {
                         val element = this@KsoupHtmlParser.stack.removeLast()
-                        this@KsoupHtmlParser.handler.onCloseTag(element, count != 0)
+                        this@KsoupHtmlParser.handler.onCloseTag(element.name, element.attributes, count != 0)
                     }
                 } else if (!this@KsoupHtmlParser.options.xmlMode && name == "p") {
                     // Implicit open before close
@@ -169,7 +172,7 @@ public class KsoupHtmlParser @ExperimentalKsoupApi constructor(
                 // We can't use `emitOpenTag` for implicit open, as `br` would be implicitly closed.
                 this@KsoupHtmlParser.handler.onOpenTagName("br")
                 this@KsoupHtmlParser.handler.onOpenTag("br", emptyMap(), true)
-                this@KsoupHtmlParser.handler.onCloseTag("br", false)
+                this@KsoupHtmlParser.handler.onCloseTag("br", emptyMap(), false)
             }
 
             // Set the start index for the next node
@@ -199,10 +202,10 @@ public class KsoupHtmlParser @ExperimentalKsoupApi constructor(
             this.endOpenTag(isOpenImplied)
 
             // Self-closing tags will be on the top of the stack
-            if (this@KsoupHtmlParser.stack.size > 0 && this@KsoupHtmlParser.stack[this@KsoupHtmlParser.stack.size - 1] == name) {
+            if (this@KsoupHtmlParser.stack.lastOrNull()?.name == name) {
+                val element = this@KsoupHtmlParser.stack.removeLast()
                 // If the opening tag isn't implied, the closing tag has to be implied.
-                this@KsoupHtmlParser.handler.onCloseTag(name, !isOpenImplied)
-                this@KsoupHtmlParser.stack.removeLast()
+                this@KsoupHtmlParser.handler.onCloseTag(name, element.attributes, !isOpenImplied)
             }
         }
 
@@ -225,7 +228,7 @@ public class KsoupHtmlParser @ExperimentalKsoupApi constructor(
 
         override fun onAttribEntity(codepoint: Int) {
             this@KsoupHtmlParser.callbacks.onAttribEntity(codepoint)
-            this@KsoupHtmlParser.attribValue += Char(codepoint)
+            this@KsoupHtmlParser.attribValue += codePointToString(codepoint)
         }
 
         override fun onAttribEnd(quote: QuoteType, endIndex: Int) {
@@ -243,7 +246,8 @@ public class KsoupHtmlParser @ExperimentalKsoupApi constructor(
             )
 
             this@KsoupHtmlParser.attribs?.let {
-                it[this@KsoupHtmlParser.attribName] = this@KsoupHtmlParser.attribValue
+                // Like browsers, the first of duplicate attributes wins.
+                it.getOrPut(this@KsoupHtmlParser.attribName) { this@KsoupHtmlParser.attribValue }
             }
             this@KsoupHtmlParser.attribValue = ""
         }
@@ -321,9 +325,9 @@ public class KsoupHtmlParser @ExperimentalKsoupApi constructor(
             this@KsoupHtmlParser.callbacks.onEnd()
             // Set the end index for all remaining tags
             this@KsoupHtmlParser.endIndex = this@KsoupHtmlParser.startIndex
-            this@KsoupHtmlParser.stack.indices.forEach { i ->
-                val index = this@KsoupHtmlParser.stack.lastIndex - i
-                this@KsoupHtmlParser.handler.onCloseTag(this@KsoupHtmlParser.stack[index], true)
+            for (i in this@KsoupHtmlParser.stack.lastIndex downTo 0) {
+                val element = this@KsoupHtmlParser.stack[i]
+                this@KsoupHtmlParser.handler.onCloseTag(element.name, element.attributes, true)
             }
             this@KsoupHtmlParser.handler.onEnd()
         }
@@ -345,6 +349,8 @@ public class KsoupHtmlParser @ExperimentalKsoupApi constructor(
         this.attribValue = ""
         this.attribs = null
         this.stack.clear()
+        this.foreignContext.clear()
+        this.openTagStart = 0
         this.startIndex = 0
         this.endIndex = 0
         this.handler.onParserInit(this)
@@ -373,14 +379,17 @@ public class KsoupHtmlParser @ExperimentalKsoupApi constructor(
             this.shiftBuffer()
         }
 
-        var slice = this.buffers.first().substring(
+        // The slice can span several chunks, so clamp each part to its buffer.
+        var buffer = this.buffers.first()
+        var slice = buffer.substring(
             start - this.bufferOffset,
-            end - this.bufferOffset
+            minOf(end - this.bufferOffset, buffer.length)
         )
 
         while (end - this.bufferOffset > this.buffers.first().length) {
             this.shiftBuffer()
-            slice += this.buffers.first().substring(0, end - this.bufferOffset)
+            buffer = this.buffers.first()
+            slice += buffer.substring(0, minOf(end - this.bufferOffset, buffer.length))
         }
 
         return slice
@@ -448,6 +457,9 @@ public class KsoupHtmlParser @ExperimentalKsoupApi constructor(
 
         if (this.ended) this.ksoupTokenizer.end()
     }
+
+    /** An element that is open, with the attributes of its opening tag. */
+    private class Element(val name: String, val attributes: Map<String, String>)
 
     public enum class QuoteType {
         NoValue,
@@ -565,3 +577,13 @@ public class KsoupHtmlParser @ExperimentalKsoupApi constructor(
     }
 
 }
+
+private fun codePointToString(codePoint: Int): String =
+    if (codePoint < 0x10000) {
+        Char(codePoint).toString()
+    } else {
+        charArrayOf(
+            Char(0xD800 + ((codePoint - 0x10000) ushr 10)),
+            Char(0xDC00 + ((codePoint - 0x10000) and 0x3FF)),
+        ).concatToString()
+    }

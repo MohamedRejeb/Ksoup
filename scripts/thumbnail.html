@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<!--
+  Source of docs/images/thumbnail-dark.png and thumbnail-light.png. To render them:
+
+  CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+  "$CHROME" --headless --hide-scrollbars --force-device-scale-factor=1 --window-size=2000,1000 \
+    --screenshot=docs/images/thumbnail-dark.png "file://$PWD/scripts/thumbnail.html"
+  "$CHROME" --headless --hide-scrollbars --force-device-scale-factor=1 --window-size=2000,1000 \
+    --screenshot=docs/images/thumbnail-light.png "file://$PWD/scripts/thumbnail.html?light"
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ksoup thumbnail</title>
+<style>
+  :root {
+    --bg: #121418;
+    --card: #1C1F26;
+    --card-edge: #262A33;
+    --tab: #171A20;
+    --text: #F2F3F5;
+    --muted: #9AA1AD;
+    /* One color per kind of token, shared by the HTML and the events it produces. */
+    --tag: #F5B83D;
+    --attr: #7CC4FA;
+    --text-node: #8BE0B5;
+    --entity: #F59BB8;
+  }
+  .light {
+    --bg: #F4F5F7;
+    --card: #FFFFFF;
+    --card-edge: #E2E5EA;
+    --tab: #F8F9FA;
+    --text: #16181D;
+    --muted: #5B6270;
+    --tag: #A9650A;
+    --attr: #1D6FB8;
+    --text-node: #13804F;
+    --entity: #C0396B;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 2000px; height: 1000px; overflow: hidden; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Proxima Nova", "Avenir Next", sans-serif;
+    display: grid;
+    grid-template-columns: 1fr 760px;
+    gap: 64px;
+    padding: 96px;
+  }
+  .mono { font-family: "SF Mono", ui-monospace, Menlo, monospace; }
+
+  .intro { display: flex; flex-direction: column; }
+  .brand { display: flex; align-items: center; gap: 36px; }
+  .brand img { width: 128px; height: 128px; margin-left: -10px; }
+  h1 { font-size: 136px; font-weight: 700; letter-spacing: -0.035em; line-height: 1; }
+  .tagline { margin-top: 36px; font-size: 46px; line-height: 1.3; color: var(--muted); max-width: 18em; }
+  .platforms { margin-top: 20px; font-size: 32px; color: var(--muted); }
+
+  .card {
+    background: var(--card);
+    border: 2px solid var(--card-edge);
+    border-radius: 36px;
+    overflow: hidden;
+  }
+  .tab {
+    background: var(--tab);
+    border-bottom: 2px solid var(--card-edge);
+    padding: 22px 40px;
+    font-size: 26px;
+    color: var(--muted);
+  }
+  .source { margin-top: auto; }
+  .source pre { padding: 40px; font-size: 35px; line-height: 1.5; }
+
+  .events ol { list-style: none; padding: 28px 40px 36px; }
+  .events li {
+    display: grid;
+    grid-template-columns: 18px 250px 1fr;
+    align-items: center;
+    gap: 22px;
+    font-size: 30px;
+    line-height: 1;
+    padding: 24px 0;
+    white-space: pre;
+  }
+  .events li::before {
+    content: "";
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--kind);
+  }
+  .events .name { color: var(--kind); }
+
+  .tag { color: var(--tag); --kind: var(--tag); }
+  .attr { color: var(--attr); --kind: var(--attr); }
+  .txt { color: var(--text-node); --kind: var(--text-node); }
+  .ent { color: var(--entity); --kind: var(--entity); }
+  .end { --kind: var(--muted); }
+  .events li { color: var(--text); }
+</style>
+</head>
+<body>
+  <section class="intro">
+    <div class="brand">
+      <img src="../docs/images/logo.svg" alt="">
+      <h1>Ksoup</h1>
+    </div>
+    <p class="tagline">Fast, dependency-free HTML parsing for Kotlin Multiplatform.</p>
+    <p class="platforms">Runs on JVM, Android, iOS, macOS, Linux, Windows, JS and Wasm.</p>
+
+    <div class="card source">
+      <div class="tab mono">menu.html</div>
+      <pre class="mono"><span class="tag">&lt;a</span> <span class="attr">href="/menu"</span><span class="tag">&gt;</span><span class="txt">Soup </span><span class="ent">&amp;amp;</span><span class="txt"> bread</span><span class="tag">&lt;/a&gt;</span></pre>
+    </div>
+  </section>
+
+  <section class="card events">
+    <div class="tab mono">KsoupHtmlHandler</div>
+    <ol class="mono">
+      <li class="tag"><span class="name">onOpenTagName</span><span>a</span></li>
+      <li class="attr"><span class="name">onAttribute</span><span>href = "/menu"</span></li>
+      <li class="tag"><span class="name">onOpenTag</span><span>a <span class="attr">{href=/menu}</span></span></li>
+      <li class="txt"><span class="name">onText</span><span>"Soup "</span></li>
+      <li class="ent"><span class="name">onText</span><span>"&amp;"</span></li>
+      <li class="txt"><span class="name">onText</span><span>" bread"</span></li>
+      <li class="tag"><span class="name">onCloseTag</span><span>a <span class="attr">{href=/menu}</span></span></li>
+      <li class="end"><span class="name">onEnd</span><span></span></li>
+    </ol>
+  </section>
+
+  <script>
+    if (location.search.includes("light")) document.documentElement.classList.add("light");
+  </script>
+</body>
+</html>
