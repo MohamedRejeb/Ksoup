@@ -40,7 +40,6 @@ internal class KsoupTokenizer(
     /** The offset of the current buffer. */
     private var offset = 0
 
-    @OptIn(ExperimentalUnsignedTypes::class)
     fun reset() {
         this.state = State.Text
         this.buffer = ""
@@ -48,13 +47,22 @@ internal class KsoupTokenizer(
         this.index = 0
         this.baseState = State.Text
         this.currentSequence = null
+        this.sequenceIndex = 0
+        this.isSpecial = false
         this.running = true
         this.offset = 0
     }
 
     fun write(chunk: String) {
-        this.offset += this.buffer.length
-        this.buffer = chunk
+        if (this.state == State.InEntity) {
+            // Keep the partial entity, it may be completed by this chunk.
+            val entityOffset = this.entityStart - this.offset
+            this.buffer = this.buffer.substring(entityOffset) + chunk
+            this.offset = this.entityStart
+        } else {
+            this.offset += this.buffer.length
+            this.buffer = chunk
+        }
         this.parse()
     }
 
@@ -74,24 +82,22 @@ internal class KsoupTokenizer(
     }
 
     private fun stateText(c: Int) {
-        if (
-            c == CharCodes.Lt.code ||
-            (!this.decodeEntities && this.fastForwardTo(CharCodes.Lt.code))
-        ) {
+        val amp = if (this.decodeEntities) CharCodes.Amp else CharCodes.Lt
+        val found = if (c == CharCodes.Lt || c == amp) c else this.fastForwardTo(CharCodes.Lt, amp)
+
+        if (found == CharCodes.Lt) {
             if (this.index > this.sectionStart) {
                 this.callbacks.onText(this.sectionStart, this.index)
             }
             this.state = State.BeforeTagName
             this.sectionStart = this.index
-        } else if (this.decodeEntities && c == CharCodes.Amp.code) {
+        } else if (found == CharCodes.Amp) {
             this.startEntity()
         }
     }
 
-    @OptIn(ExperimentalUnsignedTypes::class)
-    private var currentSequence: UByteArray? = null
+    private var currentSequence: IntArray? = null
     private var sequenceIndex = 0
-    @OptIn(ExperimentalUnsignedTypes::class)
     private fun stateSpecialStartSequence(c: Int) {
         val currentSequence = this.currentSequence ?: return
 
@@ -101,7 +107,7 @@ internal class KsoupTokenizer(
             isEndOfTagSection(c)
         } else {
             // Otherwise, do a case-insensitive comparison
-            (c or 0x20) == currentSequence[this.sequenceIndex].toInt()
+            (c or 0x20) == currentSequence[this.sequenceIndex]
         }
 
         if (!isMatch) {
@@ -118,12 +124,11 @@ internal class KsoupTokenizer(
     }
 
     /** Look for an end tag. For <title> tags, also decode entities. */
-    @OptIn(ExperimentalUnsignedTypes::class)
     private fun stateInSpecialTag(c: Int) {
         val currentSequence = this.currentSequence ?: return
 
         if (this.sequenceIndex == currentSequence.size) {
-            if (c == CharCodes.Gt.code || isWhitespace(c)) {
+            if (c == CharCodes.Gt || isWhitespace(c)) {
                 val endOfText = this.index - currentSequence.size
 
                 if (this.sectionStart < endOfText) {
@@ -143,27 +148,26 @@ internal class KsoupTokenizer(
             this.sequenceIndex = 0
         }
 
-        if ((c or 0x20) == currentSequence[this.sequenceIndex].toInt()) {
+        if ((c or 0x20) == currentSequence[this.sequenceIndex]) {
             this.sequenceIndex += 1
         } else if (this.sequenceIndex == 0) {
-            if (currentSequence == Sequences.TitleEnd) {
+            if (currentSequence === Sequences.TitleEnd) {
                 // We have to parse entities in <title> tags.
-                if (this.decodeEntities && c == CharCodes.Amp.code) {
+                if (this.decodeEntities && c == CharCodes.Amp) {
                     this.startEntity()
                 }
-            } else if (this.fastForwardTo(CharCodes.Lt.code)) {
+            } else if (this.fastForwardTo(CharCodes.Lt)) {
                 // Outside <title> tags, we can fast-forward.
                 this.sequenceIndex = 1
             }
         } else {
             // If we see a `<`, set the sequence index to 1 useful for eg. `<</script>`.
-            this.sequenceIndex = if (c == CharCodes.Lt.code) 1 else 0
+            this.sequenceIndex = if (c == CharCodes.Lt) 1 else 0
         }
     }
 
-    @OptIn(ExperimentalUnsignedTypes::class)
     private fun stateCDATASequence(c: Int) {
-        if (c == Sequences.Cdata[sequenceIndex].toInt()) {
+        if (c == Sequences.Cdata[sequenceIndex]) {
             if (++sequenceIndex == Sequences.Cdata.size) {
                 this.state = State.InCommentLike
                 this.currentSequence = Sequences.CdataEnd
@@ -183,10 +187,20 @@ internal class KsoupTokenizer(
      *
      * @returns Whether the character was found.
      */
-    private fun fastForwardTo(c: Int): Boolean {
-        while (this.index < this.buffer.length + this.offset) {
-            if (this.buffer[this.index - this.offset].code == c) {
-                return true
+    private fun fastForwardTo(c: Int): Boolean = fastForwardTo(c, c) != -1
+
+    /**
+     * Like [fastForwardTo], but stops at either [a] or [b].
+     *
+     * @returns The character found, or -1.
+     */
+    private fun fastForwardTo(a: Int, b: Int): Int {
+        val buffer = this.buffer
+        val offset = this.offset
+        while (this.index < buffer.length + offset) {
+            val c = buffer[this.index - offset].code
+            if (c == a || c == b) {
+                return c
             }
             index++
         }
@@ -199,7 +213,7 @@ internal class KsoupTokenizer(
          */
         this.index = this.buffer.length + this.offset - 1
 
-        return false
+        return -1
     }
 
     /**
@@ -210,13 +224,12 @@ internal class KsoupTokenizer(
      * - That character is then repeated, so we have to check multiple repeats.
      * - All characters but the start character of the sequence can be skipped.
      */
-    @OptIn(ExperimentalUnsignedTypes::class)
     private fun stateInCommentLike(c: Int) {
         val currentSequence = this.currentSequence ?: return
 
-        if (c == currentSequence[sequenceIndex].toInt()) {
+        if (c == currentSequence[sequenceIndex]) {
             if (++sequenceIndex == currentSequence.size) {
-                if (currentSequence == Sequences.CdataEnd) {
+                if (currentSequence === Sequences.CdataEnd) {
                     callbacks.onCData(sectionStart, index, 2)
                 } else {
                     callbacks.onComment(sectionStart, index, 2)
@@ -228,10 +241,10 @@ internal class KsoupTokenizer(
             }
         } else if (sequenceIndex == 0) {
             // Fast-forward to the first character of the sequence
-            if (fastForwardTo(currentSequence[0].toInt())) {
+            if (fastForwardTo(currentSequence[0])) {
                 sequenceIndex = 1
             }
-        } else if (c != currentSequence[sequenceIndex - 1].toInt()) {
+        } else if (c != currentSequence[sequenceIndex - 1]) {
             // Allow long sequences, e.g., --->, ]]>
             sequenceIndex = 0
         }
@@ -251,23 +264,22 @@ internal class KsoupTokenizer(
      * Check if `c` is a valid character of an HTML Entity.
      */
     private fun isInEntityChar(c: Int): Boolean {
-        return isASCIIAlpha(c) || isDigit(c) || c == CharCodes.Semi.code
+        return isASCIIAlpha(c) || isDigit(c) || c == CharCodes.Semi ||
+            (c == CharCodes.Number && this.index == this.entityStart + 1)
     }
 
-    @OptIn(ExperimentalUnsignedTypes::class)
-    private fun startSpecial(sequence: UByteArray, offset: Int) {
+    private fun startSpecial(sequence: IntArray, offset: Int) {
         this.isSpecial = true
         this.currentSequence = sequence
         this.sequenceIndex = offset
         this.state = State.SpecialStartSequence
     }
 
-    @OptIn(ExperimentalUnsignedTypes::class)
     private fun stateBeforeTagName(c: Int) {
-        if (c == CharCodes.ExclamationMark.code) {
+        if (c == CharCodes.ExclamationMark) {
             state = State.BeforeDeclaration
             sectionStart = index + 1
-        } else if (c == CharCodes.QuestionMark.code) {
+        } else if (c == CharCodes.QuestionMark) {
             state = State.InProcessingInstruction
             sectionStart = index + 1
         } else if (isTagStartChar(c)) {
@@ -277,14 +289,14 @@ internal class KsoupTokenizer(
 
             if (xmlMode) {
                 state = State.InTagName
-            } else if (lower == Sequences.ScriptEnd[2].toInt()) {
+            } else if (lower == Sequences.ScriptEnd[2]) {
                 this.state = State.BeforeSpecialS
-            } else if (lower == Sequences.TitleEnd[2].toInt()) {
+            } else if (lower == Sequences.TitleEnd[2]) {
                 this.state = State.BeforeSpecialT
             } else {
                 this.state = State.InTagName
             }
-        } else if (c == CharCodes.Slash.code) {
+        } else if (c == CharCodes.Slash) {
             state = State.BeforeClosingTagName
         } else {
             state = State.Text
@@ -304,7 +316,7 @@ internal class KsoupTokenizer(
     private fun stateBeforeClosingTagName(c: Int) {
         if (isWhitespace(c)) {
             // Ignore
-        } else if (c == CharCodes.Gt.code) {
+        } else if (c == CharCodes.Gt) {
             state = State.Text
         } else {
             state = if (isTagStartChar(c)) {
@@ -317,7 +329,7 @@ internal class KsoupTokenizer(
     }
 
     private fun stateInClosingTagName(c: Int) {
-        if (c == CharCodes.Gt.code || isWhitespace(c)) {
+        if (c == CharCodes.Gt || isWhitespace(c)) {
             callbacks.onCloseTag(sectionStart, index)
             sectionStart = -1
             state = State.AfterClosingTagName
@@ -327,14 +339,14 @@ internal class KsoupTokenizer(
 
     private fun stateAfterClosingTagName(c: Int) {
         // Skip everything until ">"
-        if (c == CharCodes.Gt.code || this.fastForwardTo(CharCodes.Gt.code)) {
+        if (c == CharCodes.Gt || this.fastForwardTo(CharCodes.Gt)) {
             this.state = State.Text
             this.sectionStart = this.index + 1
         }
     }
 
     private fun stateBeforeAttributeName(c: Int) {
-        if (c == CharCodes.Gt.code) {
+        if (c == CharCodes.Gt) {
             this.callbacks.onOpenTagEnd(this.index)
             if (this.isSpecial) {
                 this.state = State.InSpecialTag
@@ -343,7 +355,7 @@ internal class KsoupTokenizer(
                 this.state = State.Text
             }
             this.sectionStart = this.index + 1
-        } else if (c == CharCodes.Slash.code) {
+        } else if (c == CharCodes.Slash) {
             this.state = State.InSelfClosingTag
         } else if (!isWhitespace(c)) {
             this.state = State.InAttributeName
@@ -352,7 +364,7 @@ internal class KsoupTokenizer(
     }
 
     private fun stateInSelfClosingTag(c: Int) {
-        if (c == CharCodes.Gt.code) {
+        if (c == CharCodes.Gt) {
             this.callbacks.onSelfClosingTag(this.index)
             this.state = State.Text
             this.sectionStart = this.index + 1
@@ -364,7 +376,7 @@ internal class KsoupTokenizer(
     }
 
     private fun stateInAttributeName(c: Int) {
-        if (c == CharCodes.Eq.code || isEndOfTagSection(c)) {
+        if (c == CharCodes.Eq || isEndOfTagSection(c)) {
             this.callbacks.onAttribName(this.sectionStart, this.index)
             this.sectionStart = this.index
             this.state = State.AfterAttributeName
@@ -373,9 +385,9 @@ internal class KsoupTokenizer(
     }
 
     private fun stateAfterAttributeName(c: Int) {
-        if (c == CharCodes.Eq.code) {
+        if (c == CharCodes.Eq) {
             this.state = State.BeforeAttributeValue
-        } else if (c == CharCodes.Slash.code || c == CharCodes.Gt.code) {
+        } else if (c == CharCodes.Slash || c == CharCodes.Gt) {
             this.callbacks.onAttribEnd(KsoupHtmlParser.QuoteType.NoValue, this.sectionStart)
             this.sectionStart = -1
             this.state = State.BeforeAttributeName
@@ -388,10 +400,10 @@ internal class KsoupTokenizer(
     }
 
     private fun stateBeforeAttributeValue(c: Int) {
-        if (c == CharCodes.DoubleQuote.code) {
+        if (c == CharCodes.DoubleQuote) {
             this.state = State.InAttributeValueDq
             this.sectionStart = this.index + 1
-        } else if (c == CharCodes.SingleQuote.code) {
+        } else if (c == CharCodes.SingleQuote) {
             this.state = State.InAttributeValueSq
             this.sectionStart = this.index + 1
         } else if (!isWhitespace(c)) {
@@ -402,48 +414,48 @@ internal class KsoupTokenizer(
     }
 
     private fun handleInAttributeValue(c: Int, quote: Int) {
-        if (
-            c == quote ||
-            (!this.decodeEntities && this.fastForwardTo(quote))
-        ) {
+        val amp = if (this.decodeEntities) CharCodes.Amp else quote
+        val found = if (c == quote || c == amp) c else this.fastForwardTo(quote, amp)
+
+        if (found == quote) {
             this.callbacks.onAttribData(this.sectionStart, this.index)
             this.sectionStart = -1
             this.callbacks.onAttribEnd(
-                if (quote == CharCodes.DoubleQuote.code)
+                if (quote == CharCodes.DoubleQuote)
                     KsoupHtmlParser.QuoteType.Double
                 else
                     KsoupHtmlParser.QuoteType.Single,
                 this.index + 1
             )
             this.state = State.BeforeAttributeName
-        } else if (this.decodeEntities && c == CharCodes.Amp.code) {
+        } else if (found == CharCodes.Amp) {
             this.startEntity()
         }
     }
     private fun stateInAttributeValueDoubleQuotes(c: Int) {
-        this.handleInAttributeValue(c, CharCodes.DoubleQuote.code)
+        this.handleInAttributeValue(c, CharCodes.DoubleQuote)
     }
     private fun stateInAttributeValueSingleQuotes(c: Int) {
-        this.handleInAttributeValue(c, CharCodes.SingleQuote.code)
+        this.handleInAttributeValue(c, CharCodes.SingleQuote)
     }
     private fun stateInAttributeValueNoQuotes(c: Int) {
-        if (isWhitespace(c) || c == CharCodes.Gt.code) {
+        if (isWhitespace(c) || c == CharCodes.Gt) {
             this.callbacks.onAttribData(this.sectionStart, this.index)
             this.sectionStart = -1
             this.callbacks.onAttribEnd(KsoupHtmlParser.QuoteType.Unquoted, this.index)
             this.state = State.BeforeAttributeName
             this.stateBeforeAttributeName(c)
-        } else if (this.decodeEntities && c == CharCodes.Amp.code) {
+        } else if (this.decodeEntities && c == CharCodes.Amp) {
             this.startEntity()
         }
     }
 
     private fun stateBeforeDeclaration(c: Int) {
-        if (c == CharCodes.OpeningSquareBracket.code) {
+        if (c == CharCodes.OpeningSquareBracket) {
             this.state = State.CDATASequence
             this.sequenceIndex = 0
         } else {
-            this.state = if (c == CharCodes.Dash.code)
+            this.state = if (c == CharCodes.Dash)
                 State.BeforeComment
             else
                 State.InDeclaration
@@ -451,7 +463,7 @@ internal class KsoupTokenizer(
     }
 
     private fun stateInDeclaration(c: Int) {
-        if (c == CharCodes.Gt.code || this.fastForwardTo(CharCodes.Gt.code)) {
+        if (c == CharCodes.Gt || this.fastForwardTo(CharCodes.Gt)) {
             this.callbacks.onDeclaration(this.sectionStart, this.index)
             this.state = State.Text
             this.sectionStart = this.index + 1
@@ -459,16 +471,15 @@ internal class KsoupTokenizer(
     }
 
     private fun stateInProcessingInstruction(c: Int) {
-        if (c == CharCodes.Gt.code || this.fastForwardTo(CharCodes.Gt.code)) {
+        if (c == CharCodes.Gt || this.fastForwardTo(CharCodes.Gt)) {
             this.callbacks.onProcessingInstruction(this.sectionStart, this.index)
             this.state = State.Text
             this.sectionStart = this.index + 1
         }
     }
 
-    @OptIn(ExperimentalUnsignedTypes::class)
     private fun stateBeforeComment(c: Int) {
-        if (c == CharCodes.Dash.code) {
+        if (c == CharCodes.Dash) {
             this.state = State.InCommentLike
             this.currentSequence = Sequences.CommentEnd
             // Allow short comments (eg. <!-->)
@@ -479,29 +490,27 @@ internal class KsoupTokenizer(
         }
     }
 
-    @OptIn(ExperimentalUnsignedTypes::class)
     private fun stateInSpecialComment(c: Int) {
         currentSequence?.let { currentSequence ->
-            if (c == CharCodes.Gt.code) {
+            if (c == CharCodes.Gt) {
                 if (sequenceIndex == currentSequence.size - 1) {
                     callbacks.onComment(sectionStart, index - currentSequence.size + 1, 3)
                     sectionStart = -1
                     state = State.Text
                 }
-            } else if (c != currentSequence[sequenceIndex].toInt()) {
+            } else if (c != currentSequence[sequenceIndex]) {
                 state = State.InTagName
                 stateInTagName(c) // Re-Consume the character
             }
         }
     }
 
-    @OptIn(ExperimentalUnsignedTypes::class)
     private fun stateBeforeSpecialS(c: Int) {
         when (c or 0x20) {
-            Sequences.ScriptEnd[3].toInt() -> {
+            Sequences.ScriptEnd[3] -> {
                 this.startSpecial(Sequences.ScriptEnd, 4)
             }
-            Sequences.StyleEnd[3].toInt() -> {
+            Sequences.StyleEnd[3] -> {
                 this.startSpecial(Sequences.StyleEnd, 4)
             }
             else -> {
@@ -511,13 +520,12 @@ internal class KsoupTokenizer(
         }
     }
 
-    @OptIn(ExperimentalUnsignedTypes::class)
     private fun stateBeforeSpecialT(c: Int) {
         when (c or 0x20) {
-            Sequences.TitleEnd[3].toInt() -> {
+            Sequences.TitleEnd[3] -> {
                 this.startSpecial(Sequences.TitleEnd, 4)
             }
-            Sequences.TextareaEnd[3].toInt() -> {
+            Sequences.TextareaEnd[3] -> {
                 this.startSpecial(Sequences.TextareaEnd, 4)
             }
             else -> {
@@ -534,16 +542,26 @@ internal class KsoupTokenizer(
     }
 
     private fun stateInEntity(c: Int) {
-        if (c == CharCodes.Semi.code) {
-            val decoded = KsoupEntities.decodeHtml(
-                this.buffer.substring(this.entityStart - this.offset, this.index - this.offset + 1)
-            )
+        if (c == CharCodes.Semi) {
+            val entity = this.buffer.substring(this.entityStart - this.offset, this.index - this.offset + 1)
+            val decoded = KsoupEntities.decodeHtml(entity)
 
             this.state = this.baseState
-            if (decoded.isEmpty()) {
+            // A known entity decodes to at most 2 chars, anything longer is an unknown entity
+            // or a prefix match like `&ampx;`: keep it as text.
+            if (decoded.length > 2 || decoded == entity) {
                 this.index = this.entityStart
             } else {
-                emitCodePoint(decoded.first().code, this.index + 1 - this.entityStart)
+                val consumed = this.index + 1 - this.entityStart
+                var i = 0
+                while (i < decoded.length) {
+                    val high = decoded[i++]
+                    if (high.isHighSurrogate() && i < decoded.length && decoded[i].isLowSurrogate()) {
+                        emitCodePoint(0x10000 + ((high.code - 0xD800) shl 10) + (decoded[i++].code - 0xDC00), consumed)
+                    } else {
+                        emitCodePoint(high.code, consumed)
+                    }
+                }
             }
         }
 
@@ -663,7 +681,6 @@ internal class KsoupTokenizer(
     }
 
     /** Handle any trailing data. */
-    @OptIn(ExperimentalUnsignedTypes::class)
     private fun handleTrailingData() {
         val endIndex = this.buffer.length + this.offset
 
@@ -673,7 +690,7 @@ internal class KsoupTokenizer(
         }
 
         if (this.state == State.InCommentLike) {
-            if (this.currentSequence == Sequences.CdataEnd) {
+            if (this.currentSequence === Sequences.CdataEnd) {
                 this.callbacks.onCData(this.sectionStart, endIndex, 0)
             } else {
                 this.callbacks.onComment(this.sectionStart, endIndex, 0)
@@ -722,34 +739,34 @@ internal class KsoupTokenizer(
         }
     }
 
-    internal enum class CharCodes(val code: Int) {
-        Tab(0x9), // "\t"
-        NewLine(0xa), // "\n"
-        FormFeed(0xc), // "\f"
-        CarriageReturn(0xd), // "\r"
-        Space(0x20), // " "
-        ExclamationMark(0x21), // "!"
-        Number(0x23), // "#"
-        Amp(0x26), // "&"
-        SingleQuote(0x27), // "'"
-        DoubleQuote(0x22), // '"'
-        Dash(0x2d), // "-"
-        Slash(0x2f), // "/"
-        Zero(0x30), // "0"
-        Nine(0x39), // "9"
-        Semi(0x3b), // ";"
-        Lt(0x3c), // "<"
-        Eq(0x3d), // "="
-        Gt(0x3e), // ">"
-        QuestionMark(0x3f), // "?"
-        UpperA(0x41), // "A"
-        LowerA(0x61), // "a"
-        UpperF(0x46), // "F"
-        LowerF(0x66), // "f"
-        UpperZ(0x5a), // "Z"
-        LowerZ(0x7a), // "z"
-        LowerX(0x78), // "x"
-        OpeningSquareBracket(0x5b), // "["
+    private object CharCodes {
+        const val Tab = 0x9 // "\t"
+        const val NewLine = 0xa // "\n"
+        const val FormFeed = 0xc // "\f"
+        const val CarriageReturn = 0xd // "\r"
+        const val Space = 0x20 // " "
+        const val ExclamationMark = 0x21 // "!"
+        const val Number = 0x23 // "#"
+        const val Amp = 0x26 // "&"
+        const val SingleQuote = 0x27 // "'"
+        const val DoubleQuote = 0x22 // '"'
+        const val Dash = 0x2d // "-"
+        const val Slash = 0x2f // "/"
+        const val Zero = 0x30 // "0"
+        const val Nine = 0x39 // "9"
+        const val Semi = 0x3b // ";"
+        const val Lt = 0x3c // "<"
+        const val Eq = 0x3d // "="
+        const val Gt = 0x3e // ">"
+        const val QuestionMark = 0x3f // "?"
+        const val UpperA = 0x41 // "A"
+        const val LowerA = 0x61 // "a"
+        const val UpperF = 0x46 // "F"
+        const val LowerF = 0x66 // "f"
+        const val UpperZ = 0x5a // "Z"
+        const val LowerZ = 0x7a // "z"
+        const val LowerX = 0x78 // "x"
+        const val OpeningSquareBracket = 0x5b // "["
     }
 
     /** All the states the tokenizer can be in. */
@@ -793,21 +810,20 @@ internal class KsoupTokenizer(
         InEntity,
     }
 
-    @OptIn(ExperimentalUnsignedTypes::class)
     private object Sequences {
-        val Cdata = ubyteArrayOf(67u, 68u, 65u, 84u, 65u, 91u) // CDATA[
+        val Cdata = intArrayOf(67, 68, 65, 84, 65, 91) // CDATA[
 
-        val CdataEnd = ubyteArrayOf(93u, 93u, 62u) // ]]>
+        val CdataEnd = intArrayOf(93, 93, 62) // ]]>
 
-        val CommentEnd = ubyteArrayOf(45u, 45u, 62u) // `-->`
+        val CommentEnd = intArrayOf(45, 45, 62) // `-->`
 
-        val ScriptEnd = ubyteArrayOf(60u, 47u, 115u, 99u, 114u, 105u, 112u, 116u) // `</script`
+        val ScriptEnd = intArrayOf(60, 47, 115, 99, 114, 105, 112, 116) // `</script`
 
-        val StyleEnd = ubyteArrayOf(60u, 47u, 115u, 116u, 121u, 108u, 101u) // `</style`
+        val StyleEnd = intArrayOf(60, 47, 115, 116, 121, 108, 101) // `</style`
 
-        val TitleEnd = ubyteArrayOf(60u, 47u, 116u, 105u, 116u, 108u, 101u) // `</title`
+        val TitleEnd = intArrayOf(60, 47, 116, 105, 116, 108, 101) // `</title`
 
-        val TextareaEnd = ubyteArrayOf(60u, 47u, 116u, 101u, 120u, 116u, 97u, 114u, 101u, 97u) // `</textarea`
+        val TextareaEnd = intArrayOf(60, 47, 116, 101, 120, 116, 97, 114, 101, 97) // `</textarea`
     }
 
     private companion object {
@@ -822,16 +838,16 @@ internal class KsoupTokenizer(
          */
         fun isWhitespace(c: Int): Boolean {
             return (
-                c == CharCodes.Space.code ||
-                c == CharCodes.NewLine.code ||
-                c == CharCodes.Tab.code ||
-                c == CharCodes.FormFeed.code ||
-                c == CharCodes.CarriageReturn.code
+                c == CharCodes.Space ||
+                c == CharCodes.NewLine ||
+                c == CharCodes.Tab ||
+                c == CharCodes.FormFeed ||
+                c == CharCodes.CarriageReturn
             )
         }
 
         fun isEndOfTagSection(c: Int): Boolean {
-            return c == CharCodes.Slash.code || c == CharCodes.Gt.code || isWhitespace(c)
+            return c == CharCodes.Slash || c == CharCodes.Gt || isWhitespace(c)
         }
 
         /**
@@ -843,8 +859,8 @@ internal class KsoupTokenizer(
          */
         fun isASCIIAlpha(c: Int): Boolean {
             return (
-                (c >= CharCodes.LowerA.code && c <= CharCodes.LowerZ.code) ||
-                (c >= CharCodes.UpperA.code && c <= CharCodes.UpperZ.code)
+                (c >= CharCodes.LowerA && c <= CharCodes.LowerZ) ||
+                (c >= CharCodes.UpperA && c <= CharCodes.UpperZ)
             )
         }
 
@@ -856,7 +872,7 @@ internal class KsoupTokenizer(
          * @return True if the code point is a valid digit.
          */
         fun isDigit(c: Int): Boolean {
-            return c >= CharCodes.Zero.code && c <= CharCodes.Nine.code
+            return c >= CharCodes.Zero && c <= CharCodes.Nine
         }
     }
 

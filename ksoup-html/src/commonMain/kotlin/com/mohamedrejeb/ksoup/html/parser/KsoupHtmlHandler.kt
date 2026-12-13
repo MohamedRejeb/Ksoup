@@ -18,6 +18,18 @@ public interface KsoupHtmlHandler {
 
     public fun onCloseTag(name: String, isImplied: Boolean) {}
 
+    /**
+     * Called when a tag is closed, with the attributes of its opening tag.
+     * By default, it calls [onCloseTag] without the attributes.
+     *
+     * @param name The name of the tag
+     * @param attributes The attributes of the opening tag
+     * @param isImplied Whether the tag is closed implicitly (e.g. a `<li>` closed by the next `<li>`)
+     */
+    public fun onCloseTag(name: String, attributes: Map<String, String>, isImplied: Boolean) {
+        onCloseTag(name, isImplied)
+    }
+
     public fun onOpenTagName(name: String) {}
 
     /**
@@ -55,137 +67,175 @@ public interface KsoupHtmlHandler {
 
     public object Default : KsoupHtmlHandler
 
+    /**
+     * Builds a [KsoupHtmlHandler] from lambdas. Setting the same callback twice keeps the last one.
+     */
     public class Builder {
 
-        private var handler: KsoupHtmlHandler = Default
+        private var onParserInit: ((KsoupHtmlParser) -> Unit)? = null
+        private var onReset: (() -> Unit)? = null
+        private var onEnd: (() -> Unit)? = null
+        private var onError: ((Exception) -> Unit)? = null
+        private var onCloseTag: ((String, Map<String, String>, Boolean) -> Unit)? = null
+        private var onOpenTagName: ((String) -> Unit)? = null
+        private var onAttribute: ((String, String, String?) -> Unit)? = null
+        private var onOpenTag: ((String, Map<String, String>, Boolean) -> Unit)? = null
+        private var onText: ((String) -> Unit)? = null
+        private var onComment: ((String) -> Unit)? = null
+        private var onCDataStart: (() -> Unit)? = null
+        private var onCDataEnd: (() -> Unit)? = null
+        private var onCommentEnd: (() -> Unit)? = null
+        private var onProcessingInstruction: ((String, String) -> Unit)? = null
 
         public fun onParserInit(block: (ksoupHtmlParser: KsoupHtmlParser) -> Unit): Builder {
-            handler = object : KsoupHtmlHandler by handler {
-                override fun onParserInit(ksoupHtmlParser: KsoupHtmlParser) {
-                    block(ksoupHtmlParser)
-                }
-            }
+            onParserInit = block
             return this
         }
 
         public fun onReset(block: () -> Unit): Builder {
-            handler = object : KsoupHtmlHandler by handler {
-                override fun onReset() {
-                    block()
-                }
-            }
+            onReset = block
             return this
         }
 
         public fun onEnd(block: () -> Unit): Builder {
-            handler = object : KsoupHtmlHandler by handler {
-                override fun onEnd() {
-                    block()
-                }
-            }
+            onEnd = block
             return this
         }
 
         public fun onError(block: (error: Exception) -> Unit): Builder {
-            handler = object : KsoupHtmlHandler by handler {
-                override fun onError(error: Exception) {
-                    block(error)
-                }
-            }
+            onError = block
             return this
         }
 
         public fun onCloseTag(block: (name: String, isImplied: Boolean) -> Unit): Builder {
-            handler = object : KsoupHtmlHandler by handler {
-                override fun onCloseTag(name: String, isImplied: Boolean) {
-                    block(name, isImplied)
-                }
-            }
+            onCloseTag = { name, _, isImplied -> block(name, isImplied) }
+            return this
+        }
+
+        public fun onCloseTag(block: (name: String, attributes: Map<String, String>, isImplied: Boolean) -> Unit): Builder {
+            onCloseTag = block
             return this
         }
 
         public fun onOpenTagName(block: (name: String) -> Unit): Builder {
-            handler = object : KsoupHtmlHandler by handler {
-                override fun onOpenTagName(name: String) {
-                    block(name)
-                }
-            }
+            onOpenTagName = block
             return this
         }
 
         public fun onAttribute(block: (name: String, value: String, quote: String?) -> Unit): Builder {
-            handler = object : KsoupHtmlHandler by handler {
-                override fun onAttribute(name: String, value: String, quote: String?) {
-                    block(name, value, quote)
-                }
-            }
+            onAttribute = block
             return this
         }
 
         public fun onOpenTag(block: (name: String, attributes: Map<String, String>, isImplied: Boolean) -> Unit): Builder {
-            handler = object : KsoupHtmlHandler by handler {
-                override fun onOpenTag(name: String, attributes: Map<String, String>, isImplied: Boolean) {
-                    block(name, attributes, isImplied)
-                }
-            }
+            onOpenTag = block
             return this
         }
 
         public fun onText(block: (text: String) -> Unit): Builder {
-            handler = object : KsoupHtmlHandler by handler {
-                override fun onText(text: String) {
-                    block(text)
-                }
-            }
+            onText = block
             return this
         }
 
         public fun onComment(block: (comment: String) -> Unit): Builder {
-            handler = object : KsoupHtmlHandler by handler {
-                override fun onComment(comment: String) {
-                    block(comment)
-                }
-            }
+            onComment = block
             return this
         }
 
         public fun onCDataStart(block: () -> Unit): Builder {
-            handler = object : KsoupHtmlHandler by handler {
-                override fun onCDataStart() {
-                    block()
-                }
-            }
+            onCDataStart = block
             return this
         }
 
         public fun onCDataEnd(block: () -> Unit): Builder {
-            handler = object : KsoupHtmlHandler by handler {
-                override fun onCDataEnd() {
-                    block()
-                }
-            }
+            onCDataEnd = block
             return this
         }
 
         public fun onCommentEnd(block: () -> Unit): Builder {
-            handler = object : KsoupHtmlHandler by handler {
-                override fun onCommentEnd() {
-                    block()
-                }
-            }
+            onCommentEnd = block
             return this
         }
 
         public fun onProcessingInstruction(block: (name: String, data: String) -> Unit): Builder {
-            handler = object : KsoupHtmlHandler by handler {
-                override fun onProcessingInstruction(name: String, data: String) {
-                    block(name, data)
-                }
-            }
+            onProcessingInstruction = block
             return this
         }
 
-        public fun build(): KsoupHtmlHandler = handler
+        public fun build(): KsoupHtmlHandler {
+            val onParserInit = onParserInit
+            val onReset = onReset
+            val onEnd = onEnd
+            val onError = onError
+            val onCloseTag = onCloseTag
+            val onOpenTagName = onOpenTagName
+            val onAttribute = onAttribute
+            val onOpenTag = onOpenTag
+            val onText = onText
+            val onComment = onComment
+            val onCDataStart = onCDataStart
+            val onCDataEnd = onCDataEnd
+            val onCommentEnd = onCommentEnd
+            val onProcessingInstruction = onProcessingInstruction
+
+            return object : KsoupHtmlHandler {
+            override fun onParserInit(ksoupHtmlParser: KsoupHtmlParser) {
+                onParserInit?.invoke(ksoupHtmlParser)
+            }
+
+            override fun onReset() {
+                onReset?.invoke()
+            }
+
+            override fun onEnd() {
+                onEnd?.invoke()
+            }
+
+            override fun onError(error: Exception) {
+                onError?.invoke(error)
+            }
+
+            override fun onCloseTag(name: String, attributes: Map<String, String>, isImplied: Boolean) {
+                onCloseTag?.invoke(name, attributes, isImplied)
+            }
+
+            override fun onOpenTagName(name: String) {
+                onOpenTagName?.invoke(name)
+            }
+
+            override fun onAttribute(name: String, value: String, quote: String?) {
+                onAttribute?.invoke(name, value, quote)
+            }
+
+            override fun onOpenTag(name: String, attributes: Map<String, String>, isImplied: Boolean) {
+                onOpenTag?.invoke(name, attributes, isImplied)
+            }
+
+            override fun onText(text: String) {
+                onText?.invoke(text)
+            }
+
+            override fun onComment(comment: String) {
+                onComment?.invoke(comment)
+            }
+
+            override fun onCDataStart() {
+                onCDataStart?.invoke()
+            }
+
+            override fun onCDataEnd() {
+                onCDataEnd?.invoke()
+            }
+
+            override fun onCommentEnd() {
+                onCommentEnd?.invoke()
+            }
+
+            override fun onProcessingInstruction(name: String, data: String) {
+                onProcessingInstruction?.invoke(name, data)
+            }
+            }
+        }
 
     }
 
