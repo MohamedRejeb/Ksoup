@@ -8,9 +8,23 @@ import com.mohamedrejeb.ksoup.entities.StringTranslator
  */
 internal abstract class CodePointTranslator : StringTranslator() {
     override fun translate(input: String, offset: Int, stringBuilder: StringBuilder): Int {
-        val codePoint: Int = input[offset].code
+        // Combine a surrogate pair into a single code point so that valid
+        // supplementary characters (e.g. emoji) are treated as one code point
+        // instead of two lone surrogates. Mirrors Character.codePointAt.
+        val high = input[offset]
+        val isSurrogatePair = high.isHighSurrogate() &&
+            offset + 1 < input.length &&
+            input[offset + 1].isLowSurrogate()
+        val codePoint: Int = if (isSurrogatePair) {
+            val low = input[offset + 1]
+            0x10000 + ((high.code - 0xD800) shl 10) + (low.code - 0xDC00)
+        } else {
+            high.code
+        }
         val consumed = translate(codePoint, stringBuilder)
-        return if (consumed) 1 else 0
+        // Report the number of UTF-16 code units consumed so the driver loop
+        // advances past the whole surrogate pair.
+        return if (consumed) (if (isSurrogatePair) 2 else 1) else 0
     }
 
     /**

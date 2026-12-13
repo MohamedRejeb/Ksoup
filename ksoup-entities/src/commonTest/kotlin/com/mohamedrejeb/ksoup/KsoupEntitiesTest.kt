@@ -375,4 +375,19 @@ class KsoupEntitiesTest {
         testEncodeHtml5("Å", "&angst;")
     }
 
+    // Grinning-face emoji U+1F600 is a surrogate pair; XML escaping must keep it
+    // intact instead of dropping it as if it were two unpaired surrogates.
+    @Test
+    fun testEncodeXmlPreservesSupplementaryCodePoint() {
+        assertEquals("😀", KsoupEntities.encodeXml("😀"))
+        assertEquals("a😀b", KsoupEntities.encodeXml("a😀b"))
+    }
+
+    // Genuine unpaired surrogates must still be removed by encodeXml.
+    @Test
+    fun testEncodeXmlRemovesUnpairedSurrogate() {
+        assertEquals("", KsoupEntities.encodeXml("\uD83D"))
+        assertEquals("ab", KsoupEntities.encodeXml("a\uD83Db"))
+    }
+
 }
