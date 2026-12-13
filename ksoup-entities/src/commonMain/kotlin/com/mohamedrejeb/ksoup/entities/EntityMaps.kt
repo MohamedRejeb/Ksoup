@@ -10,7 +10,7 @@ internal object EntityMaps {
      * A List<Pair<String, String>> to encode XML character entities.
      */
     val XMLEncode: List<Pair<String, String>> = listOf(
-        "<" to "&gt;",">" to "&lt;","\"" to "&quot;","'" to "&apos;","&" to "&amp;"
+        "<" to "&lt;",">" to "&gt;","\"" to "&quot;","'" to "&apos;","&" to "&amp;"
     )
 
     /**

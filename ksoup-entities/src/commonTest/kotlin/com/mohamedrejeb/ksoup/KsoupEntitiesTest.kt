@@ -390,4 +390,22 @@ class KsoupEntitiesTest {
         assertEquals("ab", KsoupEntities.encodeXml("a\uD83Db"))
     }
 
+    @Test
+    fun testXmlEncodeDecodeAngleBrackets() {
+        assertEquals("&lt;a href=&quot;x&quot;&gt;", KsoupEntities.encodeXml("<a href=\"x\">"))
+        assertEquals("<a>", KsoupEntities.decodeXml("&lt;a&gt;"))
+    }
+
+    // Out of range and surrogate code points decode to U+FFFD instead of throwing.
+    @Test
+    fun testDecodeInvalidNumericEntity() {
+        testDecodeHtml5("a&#99999999;b", "a\uFFFDb")
+        testDecodeHtml5("&#xD800;", "\uFFFD")
+        testDecodeHtml5("&#0;", "\uFFFD")
+    }
+
+    @Test
+    fun testDecodeSupplementaryNumericEntity() {
+        testDecodeHtml5("&#x1F600;&#128512;", "😀😀")
+    }
 }

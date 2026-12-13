@@ -106,12 +106,13 @@ internal class NumericEntityDecoder(vararg options: Option) : StringTranslator()
                 return 0
             }
 
-            if (entityValue > 0xFFFF) {
+            // Like browsers, replace NUL, surrogates and out of range values with U+FFFD.
+            if (entityValue == 0 || entityValue > 0x10FFFF || entityValue in 0xD800..0xDFFF) {
+                stringBuilder.append('\uFFFD')
+            } else {
                 CharsUtils
                     .toChars(entityValue)
                     .forEach { stringBuilder.append(it) }
-            } else {
-                stringBuilder.append(Char(entityValue))
             }
             return 2 + end - start + (if (isHex) 1 else 0) + if (semiNext) 1 else 0
         }
