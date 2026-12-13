@@ -337,6 +337,11 @@ class KsoupHtmlParserTest {
     }
 
     @Test
+    fun testDuplicateAttributeKeepsFirst() {
+        assertEquals(listOf("open:a{id=1}", "close:a{id=1}"), events("<a id=1 ID=2>"))
+    }
+
+    @Test
     fun testBuilderCloseTagWithAndWithoutAttributes() {
         val closed = mutableListOf<String>()
         val parser = KsoupHtmlParser(

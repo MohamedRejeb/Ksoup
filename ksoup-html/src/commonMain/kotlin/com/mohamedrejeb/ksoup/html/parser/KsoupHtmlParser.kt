@@ -246,7 +246,8 @@ public class KsoupHtmlParser @ExperimentalKsoupApi constructor(
             )
 
             this@KsoupHtmlParser.attribs?.let {
-                it[this@KsoupHtmlParser.attribName] = this@KsoupHtmlParser.attribValue
+                // Like browsers, the first of duplicate attributes wins.
+                it.getOrPut(this@KsoupHtmlParser.attribName) { this@KsoupHtmlParser.attribValue }
             }
             this@KsoupHtmlParser.attribValue = ""
         }
