@@ -232,7 +232,8 @@ internal class KsoupTokenizer(
                 if (currentSequence === Sequences.CdataEnd) {
                     callbacks.onCData(sectionStart, index, 2)
                 } else {
-                    callbacks.onComment(sectionStart, index, 2)
+                    // In `<!-->` and `<!--->` the closing dashes are those of the opening.
+                    callbacks.onComment(sectionStart, index, minOf(2, index - sectionStart))
                 }
 
                 sequenceIndex = 0
@@ -491,17 +492,10 @@ internal class KsoupTokenizer(
     }
 
     private fun stateInSpecialComment(c: Int) {
-        currentSequence?.let { currentSequence ->
-            if (c == CharCodes.Gt) {
-                if (sequenceIndex == currentSequence.size - 1) {
-                    callbacks.onComment(sectionStart, index - currentSequence.size + 1, 3)
-                    sectionStart = -1
-                    state = State.Text
-                }
-            } else if (c != currentSequence[sequenceIndex]) {
-                state = State.InTagName
-                stateInTagName(c) // Re-Consume the character
-            }
+        if (c == CharCodes.Gt || this.fastForwardTo(CharCodes.Gt)) {
+            this.callbacks.onComment(this.sectionStart, this.index, 0)
+            this.state = State.Text
+            this.sectionStart = this.index + 1
         }
     }
 
