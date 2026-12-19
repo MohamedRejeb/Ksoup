@@ -392,6 +392,26 @@ class KsoupHtmlParserTest {
     }
 
     @Test
+    fun testCommentsWithoutContent() {
+        for (comment in listOf("<!-->", "<!--->", "<!---->")) {
+            assertEquals(listOf("comment:", "text:x"), events("${comment}x"), comment)
+            assertEquals(listOf("comment:", "text:x"), events(*"${comment}x".chunked(1).toTypedArray()), comment)
+        }
+    }
+
+    @Test
+    fun testClosingTagWithoutNameIsComment() {
+        assertEquals(
+            listOf("open:p{}", "text:I ", "comment:3 you", "text:rest", "close:p{}"),
+            events("<p>I </3 you>rest</p>"),
+        )
+        assertEquals(
+            listOf("open:script{}", "text:a", "close:script{}", "comment:3", "open:b{}", "text:x", "close:b{}"),
+            events("<script>a</script></3><b>x</b>"),
+        )
+    }
+
+    @Test
     fun testEntitiesInText() {
         assertEquals(listOf("open:p{}", "text:a &foo; &ampx; b", "close:p{}"), events("<p>a &foo; &ampx; b</p>"))
         assertEquals(listOf("text:€ 😀 ≂̸ \uFFFD"), events("&#8364; &#x1F600; &NotEqualTilde; &#99999999;"))
